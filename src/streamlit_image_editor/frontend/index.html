@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SnapApp Image Editor for Streamlit</title>
+    <style>
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      #shell {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid rgba(127, 127, 127, 0.22);
+        background: #ffffff;
+      }
+      #shell.dark {
+        background: #0f172a;
+        border-color: rgba(255, 255, 255, 0.14);
+      }
+      #editor {
+        width: 100%;
+        height: 100%;
+      }
+      #empty {
+        display: none;
+        width: 100%;
+        height: 100%;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 24px;
+        text-align: center;
+        color: #334155;
+      }
+      #shell.dark #empty { color: #cbd5e1; }
+      #empty p { margin: 0; font-size: 14px; max-width: 360px; line-height: 1.5; }
+      #pick-btn {
+        appearance: none;
+        border: 1px solid rgba(15, 23, 42, 0.16);
+        background: #0f172a;
+        color: #ffffff;
+        border-radius: 8px;
+        padding: 10px 16px;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      #shell.dark #pick-btn {
+        background: #f8fafc;
+        color: #0f172a;
+        border-color: rgba(255, 255, 255, 0.2);
+      }
+      #toast {
+        position: absolute;
+        left: 50%;
+        bottom: 14px;
+        transform: translateX(-50%) translateY(12px);
+        background: #0f172a;
+        color: #ffffff;
+        padding: 7px 14px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 500;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 160ms ease, transform 160ms ease;
+        z-index: 20;
+      }
+      #shell.dark #toast {
+        background: #f8fafc;
+        color: #0f172a;
+      }
+      #toast.show {
+        opacity: 0.94;
+        transform: translateX(-50%) translateY(0);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="shell">
+      <div id="editor"></div>
+      <div id="empty">
+        <p>Drop, paste, or pick an image to annotate or redact locally in your browser.</p>
+        <button id="pick-btn" type="button">Choose image</button>
+        <input id="file-input" type="file" accept="image/*" hidden />
+      </div>
+      <div id="toast" role="status" aria-live="polite">Saved</div>
+    </div>
+    <script src="./snapapp-annotate.global.js"></script>
+    <script>
+      (function () {
+        const shell = document.getElementById("shell");
+        const editorHost = document.getElementById("editor");
+        const emptyBox = document.getElementById("empty");
+        const pickBtn = document.getElementById("pick-btn");
+        const fileInput = document.getElementById("file-input");
+        const toast = document.getElementById("toast");
+
+        let annotator = null;
+        let lastMountKey = "";
+        let lastHeight = 0;
+        let currentArgs = null;
+        let currentStTheme = null;
+        let localPickedSrc = null;
+        let toastTimer = null;
+
+        function send(type, extra) {
+          window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, extra || {}), "*");
+        }
+
+        function setHeight(px) {
+          const h = Math.max(320, Math.round(px || 560));
+          shell.style.height = h + "px";
+          if (h !== lastHeight) {
+            lastHeight = h;
+            send("streamlit:setFrameHeight", { height: h });
+          }
+        }
+
+        function flashToast(msg) {
+          toast.textContent = msg;
+          toast.classList.add("show");
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            toast.classList.remove("show");
+          }, 1800);
+        }
+
+        function resolveTheme(mode, stTheme) {
+          if (mode === "dark" || mode === "light") return mode;
+          if (stTheme && stTheme.base === "dark") return "dark";
+          if (stTheme && stTheme.base === "light") return "light";
+          return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+
+        function blobToDataUrl(blob) {
+          return new Promise(function (resolve, reject) {
+            const reader = new FileReader();
+            reader.onload = function () { resolve(String(reader.result || "")); };
+            reader.onerror = function () { reject(new Error("Could not encode exported image.")); };
+            reader.readAsDataURL(blob);
+          });
+        }
+
+        function mount(args, stTheme) {
+          currentArgs = args || {};
+          currentStTheme = stTheme || null;
+          const height = Number(currentArgs.height || 560);
+          setHeight(height);
+
+          const resolvedTheme = resolveTheme(currentArgs.theme || "auto", stTheme);
+          shell.classList.toggle("dark", resolvedTheme === "dark");
+
+          const src = currentArgs.image || localPickedSrc;
+          if (!src) {
+            if (annotator) {
+              annotator.destroy();
+              annotator = null;
+              lastMountKey = "";
+            }
+            editorHost.style.display = "none";
+            emptyBox.style.display = "flex";
+            return;
+          }
+
+          editorHost.style.display = "block";
+          emptyBox.style.display = "none";
+
+          const opts = Object.assign({}, currentArgs.options || {}, { theme: resolvedTheme });
+          const mountKey = JSON.stringify({
+            imageKey: currentArgs.imageKey || (localPickedSrc ? "local:" + localPickedSrc.length : ""),
+            resolvedTheme: resolvedTheme,
+            opts: opts,
+          });
+          if (mountKey === lastMountKey && annotator) return;
+          lastMountKey = mountKey;
+
+          if (annotator) {
+            annotator.destroy();
+            annotator = null;
+          }
+
+          const mime = (opts.output && opts.output.type) || "image/png";
+          const editorOpts = Object.assign({}, opts, {
+            onSave: async function (result) {
+              const dataUrl = await blobToDataUrl(result.blob);
+              const saveId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+              send("streamlit:setComponentValue", {
+                value: {
+                  action: "save",
+                  saveId: saveId,
+                  dataUrl: dataUrl,
+                  mimeType: result.blob.type || mime,
+                  width: result.width,
+                  height: result.height,
+                  state: result.state,
+                },
+                dataType: "json",
+              });
+              flashToast("Saved to Streamlit");
+            },
+            onCancel: function () {
+              send("streamlit:setComponentValue", {
+                value: { action: "cancel", saveId: Date.now().toString(36) },
+                dataType: "json",
+              });
+            },
+          });
+
+          annotator = window.SnapAppAnnotate.createAnnotator(editorHost, src, editorOpts);
+        }
+
+        function handleFile(file) {
+          if (!file || !file.type.startsWith("image/")) return;
+          blobToDataUrl(file).then(function (dataUrl) {
+            localPickedSrc = dataUrl;
+            lastMountKey = "";
+            mount(currentArgs || {}, currentStTheme);
+          });
+        }
+
+        pickBtn.addEventListener("click", function () { fileInput.click(); });
+        fileInput.addEventListener("change", function () {
+          if (fileInput.files && fileInput.files[0]) handleFile(fileInput.files[0]);
+        });
+        window.addEventListener("paste", function (ev) {
+          if (currentArgs && currentArgs.image) return;
+          const items = ev.clipboardData && ev.clipboardData.items;
+          if (!items) return;
+          for (let i = 0; i < items.length; i++) {
+            if (items[i].type.startsWith("image/")) {
+              handleFile(items[i].getAsFile());
+              break;
+            }
+          }
+        });
+        shell.addEventListener("dragover", function (ev) { ev.preventDefault(); });
+        shell.addEventListener("drop", function (ev) {
+          ev.preventDefault();
+          if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0]) {
+            handleFile(ev.dataTransfer.files[0]);
+          }
+        });
+
+        window.addEventListener("message", function (event) {
+          const data = event.data;
+          if (!data || data.type !== "streamlit:render") return;
+          mount(data.args, data.theme);
+        });
+
+        send("streamlit:componentReady", { apiVersion: 1 });
+        setHeight(560);
+      })();
+    </script>
+  </body>
+</html>
