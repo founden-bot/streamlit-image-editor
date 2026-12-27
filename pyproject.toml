@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "streamlit-image-editor"
+version = "1.0.0"
+description = "Interactive image annotation, cropping, numbered steps, and irreversible Safe Redact component for Streamlit (1.20 through 1.69+). Zero external CDN dependencies, works offline."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "LicenseRef-SnapApp-Annotate"
+license-files = ["LICENSE.md"]
+authors = [
+  { name = "SnapApp", email = "hello@snapapp.im" },
+]
+keywords = [
+  "streamlit",
+  "streamlit-component",
+  "image-editor",
+  "image-annotation",
+  "screenshot",
+  "redact",
+  "redaction",
+  "blur",
+  "crop",
+  "canvas",
+  "drawable-canvas",
+  "bounding-box",
+  "computer-vision",
+  "markup",
+  "snapapp",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Framework :: Streamlit",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Multimedia :: Graphics :: Editors",
+  "Topic :: Scientific/Engineering :: Image Processing",
+  "Topic :: Software Development :: User Interfaces",
+]
+dependencies = [
+  "streamlit>=1.20.0",
+]
+
+[project.optional-dependencies]
+pil = ["pillow>=9.0.0"]
+numpy = ["numpy>=1.21.0", "pillow>=9.0.0"]
+dev = ["pillow>=9.0.0", "numpy>=1.21.0", "pytest>=8.0.0"]
+
+[project.urls]
+Homepage = "https://snapapp.im/annotate/streamlit"
+Documentation = "https://snapapp.im/annotate/docs"
+Repository = "https://github.com/founden-bot/streamlit-image-editor"
+Issues = "https://github.com/founden-bot/streamlit-image-editor/issues"
+Pricing = "https://snapapp.im/annotate/streamlit#license"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+streamlit_image_editor = [
+  "py.typed",
+  "frontend/*.html",
+  "frontend/*.js",
+]
