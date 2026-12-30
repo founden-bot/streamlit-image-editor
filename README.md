@@ -104,3 +104,7 @@ Automatic dark/light theme sync with Streamlit (`theme="auto"`), 24 interface la
 Pass `license_key="..."` or set the `SNAPAPP_ANNOTATE_LICENSE_KEY` environment variable. Get a key at [snapapp.im/annotate/streamlit#license](https://snapapp.im/annotate/streamlit#license).
 
 Made by [SnapApp](https://snapapp.im) (O-mega Enterprise, Inc.). Questions: hello@snapapp.im
+
+## Agency & Creator Partner Program (30% Commission)
+
+Building client apps, starter kits, or developer tutorials? Earn **30%** on every referred SnapApp Annotate license (**$59.70** One Product / **$149.70** Studio / **$447** Tools for Developers; 60-day cookie, instant self-serve link, monthly payout from $25) at [snapapp.im/creators](https://snapapp.im/creators?utm_source=github&utm_medium=readme&utm_campaign=framework-partner).
